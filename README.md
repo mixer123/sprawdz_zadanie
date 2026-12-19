@@ -30,7 +30,8 @@ Druga aplikacja w tym folderze: nauczyciel określa materiał (opis, PDF, zdjęc
 zadania, uczeń odpowiada tekstem lub zdjęciem, a wyniki trafiają do bazy i Arkusza Google.
 
 Nauczyciel ustawia liczbę zadań i czas na zadanie (przy wspólnym zestawie także osobno dla
-każdego). Zegar liczy serwer; po czasie (plus 10 s zapasu) zadanie dostaje 0%. Komentarze,
+każdego). Na kliknięcie „Pokaż zadanie” uczeń ma 1 minutę, inaczej zadanie
+dostaje 0% i pojawia się następne. Zegar liczy serwer; po czasie (plus 10 s zapasu) zadanie dostaje 0%. Komentarze,
 werdykt przy każdym zadaniu i sumę punktów uczeń widzi dopiero po ostatnim zadaniu.
 
 Uczeń ma edytor wzorów (MathLive, `edytor.py`). Jego przeglądarka pobiera go z cdn.jsdelivr.net,

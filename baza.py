@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS podejscia (
 CREATE TABLE IF NOT EXISTS odpowiedzi (
     token TEXT, nr INTEGER, tekst TEXT, zdjec INTEGER, procent INTEGER, komentarz TEXT,
     weryfikacja INTEGER, czas TEXT, PRIMARY KEY (token, nr));
+CREATE TABLE IF NOT EXISTS czekanie (token TEXT, nr INTEGER, start REAL, PRIMARY KEY (token, nr));
 CREATE TABLE IF NOT EXISTS pokazane (token TEXT, nr INTEGER, start REAL, PRIMARY KEY (token, nr));
 """
 
@@ -136,6 +137,7 @@ def podejscia(kod: str) -> list[dict]:
 def usun_podejscie(token: str) -> None:
     _sql("DELETE FROM odpowiedzi WHERE token=?", (token,))
     _sql("DELETE FROM pokazane WHERE token=?", (token,))
+    _sql("DELETE FROM czekanie WHERE token=?", (token,))
     _sql("DELETE FROM podejscia WHERE token=?", (token,))
     shutil.rmtree(KATALOG / "zdjecia" / token, ignore_errors=True)
 
@@ -151,6 +153,12 @@ def uplynelo(token: str, nr: int) -> float | None:
     """Sekundy od pokazania zadania albo None, gdy uczeń go jeszcze nie widział."""
     wiersze = _sql("SELECT start FROM pokazane WHERE token=? AND nr=?", (token, nr))
     return time.time() - wiersze[0]["start"] if wiersze else None
+
+
+def rozpocznij_czekanie(token: str, nr: int, start: float | None = None) -> float:
+    """Zapamiętuje, od kiedy uczeń widzi przycisk "Pokaż zadanie", i zwraca ten moment."""
+    _sql("INSERT OR IGNORE INTO czekanie VALUES (?,?,?)", (token, nr, start or time.time()))
+    return _sql("SELECT start FROM czekanie WHERE token=? AND nr=?", (token, nr))[0]["start"]
 
 
 # --- odpowiedzi ---

@@ -17,6 +17,7 @@ from quiz_ai import generuj_zadania, ocen_odpowiedz, ocena_szkolna
 
 MAKS_ZDJEC = 4
 ZAPAS_SEKUND = 10  # na wysłanie zdjęcia po upływie czasu
+SEKUND_NA_OTWARCIE = 60  # na kliknięcie "Pokaż zadanie"
 
 
 def ustawienie(nazwa: str) -> str:
@@ -101,6 +102,15 @@ def zegar(token: str, nr: int, limit: float):
         st.error(tekst + " - wyślij odpowiedź teraz!")
 
 
+@st.fragment(run_every=1)
+def zegar_otwarcia(od: float):
+    zostalo = SEKUND_NA_OTWARCIE - (time.time() - od)
+    if zostalo < -2:  # zapas na kliknięcie w ostatniej sekundzie
+        st.rerun()
+    st.warning(f"Kliknij „Pokaż zadanie” w ciągu **{max(0, int(zostalo))} s**, "
+               "inaczej zadanie przepadnie (0%).")
+
+
 def odpytywanie(p: dict):
     q = baza.quiz(p["kod"])
     token = p["token"]
@@ -121,11 +131,22 @@ def odpytywanie(p: dict):
 
     limit = zadania[nr]["czas"] * 60
     if baza.uplynelo(token, nr) is None:
+        od = baza.rozpocznij_czekanie(token, nr)
+        if time.time() - od > SEKUND_NA_OTWARCIE + 2:
+            baza.zapisz_odpowiedz(token, nr, "", [], 0, "Zadanie nieotwarte w ciągu 1 minuty.", False)
+            if nr + 1 < len(zadania):
+                # zegar następnego rusza od końca poprzedniego, więc zamknięcie karty go nie wstrzymuje
+                baza.rozpocznij_czekanie(token, nr + 1, od + SEKUND_NA_OTWARCIE)
+            else:
+                wyslij_do_arkusza(token)
+            st.session_state.komunikat = f"Zadanie {nr + 1} przepadło: nie zostało otwarte na czas."
+            st.rerun()
         czas = f"Czas: {zadania[nr]['czas']:g} min." if limit else "Bez limitu czasu."
         st.markdown(f"**Zadanie {nr + 1} z {len(zadania)}.** {czas}")
         if limit:
             st.caption("Po upływie czasu zadanie zamyka się z wynikiem 0%, "
                        "więc wyślij odpowiedź przed końcem.")
+        zegar_otwarcia(od)
         if st.button("Pokaż zadanie", type="primary"):
             baza.rozpocznij_zadanie(token, nr)
             st.rerun()
