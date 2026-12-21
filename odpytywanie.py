@@ -311,7 +311,25 @@ def csv_wynikow(lista: list[dict]) -> bytes:
     return bufor.getvalue().encode("utf-8-sig")
 
 
+def usuwanie_sprawdzianu(q: dict, lista: list[dict]):
+    kod = q["kod"]
+    with st.expander("🗑️ Usuń sprawdzian"):
+        st.warning(f"Usuniesz na zawsze sprawdzian „{q['tytul']}” ({kod}) oraz podejścia uczniów: "
+                   f"{len(lista)}, z odpowiedziami, ocenami i zdjęciami. Tego nie da się cofnąć. "
+                   "Wiersze wysłane już do Arkusza Google zostaną.")
+        trwa = sum(not p["koniec"] for p in lista)
+        if trwa:
+            st.caption(f"Niedokończone podejścia: {trwa}. Jeśli ktoś właśnie pisze, poczekaj.")
+        pewne = st.checkbox("Tak, chcę trwale usunąć ten sprawdzian", key=f"usun_pewne_{kod}")
+        if st.button("Usuń sprawdzian", type="primary", disabled=not pewne, key=f"usun_{kod}"):
+            baza.usun_quiz(kod)
+            st.session_state.usunieto = f"Usunięto sprawdzian „{q['tytul']}” ({kod})."
+            st.rerun()
+
+
 def wyniki():
+    if "usunieto" in st.session_state:
+        st.success(st.session_state.pop("usunieto"))
     wszystkie = baza.quizy()
     if not wszystkie:
         st.info("Nie ma jeszcze żadnych sprawdzianów.")
@@ -324,6 +342,7 @@ def wyniki():
         baza.ustaw_aktywny(kod, aktywny)
 
     lista = baza.podejscia(kod)
+    usuwanie_sprawdzianu(q, lista)
     if st.button("Odśwież"):
         st.rerun()
     if not lista:

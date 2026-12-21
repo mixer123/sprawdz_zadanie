@@ -101,6 +101,14 @@ def ustaw_aktywny(kod: str, aktywny: bool) -> None:
     _sql("UPDATE quizy SET aktywny=? WHERE kod=?", (int(aktywny), kod))
 
 
+def usun_quiz(kod: str) -> None:
+    """Trwale usuwa sprawdzian razem z podejściami, odpowiedziami, zdjęciami i materiałami."""
+    for w in _sql("SELECT token FROM podejscia WHERE kod=?", (kod,)):
+        usun_podejscie(w["token"])
+    _sql("DELETE FROM quizy WHERE kod=?", (kod,))
+    shutil.rmtree(KATALOG / "materialy" / kod, ignore_errors=True)
+
+
 # --- podejścia uczniów ---
 
 def czy_podchodzil(kod: str, uczen: str, klasa: str) -> bool:
