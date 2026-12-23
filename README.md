@@ -34,6 +34,9 @@ każdego). Na kliknięcie „Pokaż zadanie” uczeń ma 1 minutę, inaczej zada
 dostaje 0% i pojawia się następne. Zegar liczy serwer; po czasie (plus 10 s zapasu) zadanie dostaje 0%. Komentarze,
 werdykt przy każdym zadaniu i sumę punktów uczeń widzi dopiero po ostatnim zadaniu.
 
+Przy wspólnym zestawie można włączyć rysunki do zadań z geometrii (SVG). Zawsze je przejrzyj:
+model może źle podpisać wierzchołek albo nie zachować proporcji.
+
 Uczeń ma edytor wzorów (MathLive, `edytor.py`). Jego przeglądarka pobiera go z cdn.jsdelivr.net,
 więc telefon lub komputer ucznia potrzebuje internetu.
 

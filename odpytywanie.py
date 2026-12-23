@@ -1,6 +1,7 @@
 """Aplikacja odpytująca ucznia. Uruchomienie: ./uruchom.sh"""
 
 import csv
+import hashlib
 import hmac
 import io
 import logging
@@ -13,6 +14,7 @@ import arkusz
 import baza
 from edytor import edytor_wzorow, pokaz_odpowiedz, polacz
 from ocenianie import BladSprawdzania, przygotuj_zdjecie
+from rysunek import pokaz_rysunek
 from quiz_ai import generuj_zadania, ocen_odpowiedz, ocena_szkolna
 
 MAKS_ZDJEC = 4
@@ -155,6 +157,7 @@ def odpytywanie(p: dict):
     miejsce_na_zegar = st.empty()
     st.markdown(f"### Zadanie {nr + 1}")
     st.markdown(zadania[nr]["tresc"])
+    pokaz_rysunek(zadania[nr])
     st.caption(f"Punkty: {zadania[nr]['punkty']:g}")
     with st.form(f"odpowiedz_{nr}"):
         tekst = st.text_area("Twoja odpowiedź słowami", max_chars=5000, height=100)
@@ -222,6 +225,7 @@ def podsumowanie(p: dict, q: dict, oceny: dict):
             st.markdown(f"**Zadanie {nr + 1}: {werdykt(o['procent'])}** "
                         f"({pkt:g} / {zadanie['punkty']:g} pkt)")
             st.markdown(zadanie["tresc"])
+            pokaz_rysunek(zadanie)
             st.markdown(f"**Komentarz:** {o['komentarz']}")
             if q["pokaz"]:
                 with st.expander("Poprawne rozwiązanie"):
@@ -245,6 +249,7 @@ def nowy_sprawdzian():
     osobne = st.radio("Zadania", ["Wspólne dla wszystkich (możesz je najpierw przejrzeć)",
                                   "Osobne dla każdego ucznia (bez przeglądu)"]).startswith("Osobne")
     pokaz = st.checkbox("Pokazuj uczniowi poprawne rozwiązanie po zakończeniu")
+    rysunki = not osobne and st.checkbox("Dodaj rysunki do zadań z geometrii (przejrzyj je przed zapisaniem)")
     dane = [(p.name, p.getvalue()) for p in pliki]
 
     def zapisz(zadania):
@@ -265,7 +270,7 @@ def nowy_sprawdzian():
         try:
             with st.spinner("Układam zadania, to może potrwać kilka minut..."):
                 szkic = generuj_zadania(opis, liczba, poziom, dane,
-                                        ustawienie("ANTHROPIC_API_KEY"))
+                                        ustawienie("ANTHROPIC_API_KEY"), rysunki)
             st.session_state.szkic = [z | {"czas": czas} for z in szkic]
             st.session_state.wersja = st.session_state.get("wersja", 0) + 1
         except BladSprawdzania as e:
@@ -286,14 +291,23 @@ def nowy_sprawdzian():
                                                     default=1.0, required=True),
             "czas": st.column_config.NumberColumn("Czas [min]", min_value=0.0, step=0.5,
                                                   default=czas, required=True),
+            "rysunek": None,  # kod SVG ukryty w tabeli, widać go w podglądzie
         },
     )
     zadania = [z | {"kryteria": z.get("kryteria") or "",
-                    "czas": czas if z.get("czas") is None else z["czas"]} for z in tabela
+                    "czas": czas if z.get("czas") is None else z["czas"],
+                    "rysunek": z.get("rysunek") or ""} for z in tabela
                if z.get("tresc") and z.get("odpowiedz_wzorcowa") and z.get("punkty")]
-    with st.expander("Podgląd ze wzorami"):
+    z_rysunkami = any(z.get("rysunek") for z in zadania)
+    with st.expander("Podgląd ze wzorami i rysunkami", expanded=z_rysunkami):
         for nr, z in enumerate(zadania, 1):
             st.markdown(f"**{nr}.** {z['tresc']}")
+            if z.get("rysunek"):
+                klucz = hashlib.md5(z["rysunek"].encode()).hexdigest()
+                if st.checkbox("Usuń ten rysunek", key=f"usun_{nr}_{klucz}"):
+                    zadania[nr - 1] = z | {"rysunek": ""}
+                else:
+                    pokaz_rysunek(z)
             st.caption("Wzorzec:")
             st.markdown(z["odpowiedz_wzorcowa"])
     if st.button("Zapisz i otwórz sprawdzian", disabled=not (gotowe and zadania)):
@@ -379,6 +393,7 @@ def wyniki():
         znak = "⚠️ " if o["weryfikacja"] else ""
         with st.expander(f"{znak}Zadanie {nr + 1}: {o['procent']}%"):
             st.markdown(p["zadania"][nr]["tresc"])
+            pokaz_rysunek(p["zadania"][nr])
             st.caption("Odpowiedź ucznia:")
             pokaz_odpowiedz(o["tekst"])
             for jpeg in baza.zdjecia_odpowiedzi(token, nr):

@@ -6,6 +6,7 @@ import anthropic
 from pydantic import BaseModel, Field
 
 from ocenianie import BladSprawdzania, przygotuj_zdjecie
+from rysunek import oczysc
 
 MODEL = "claude-opus-5-5"
 MAKS_MATERIAL = 20 * 1024 * 1024  # bajty, łącznie (limit zapytania API to 32 MB po base64)
@@ -52,6 +53,21 @@ class Zadanie(BaseModel):
     odpowiedz_wzorcowa: str = Field(description="Poprawne rozwiązanie z wynikiem")
     kryteria: str = Field(description="Za co przyznać ile procent")
     punkty: float = Field(description="Liczba punktów za zadanie")
+    rysunek: str = Field(description="Rysunek SVG albo pusty tekst")
+
+
+INSTRUKCJA_RYSUNKI = """
+
+Rysunki: do każdego zadania z geometrii, któremu rysunek pomaga, dodaj go w polu "rysunek" jako SVG.
+- Samodzielny element <svg> z xmlns i viewBox, szerokość układu około 400. Bez skryptów, stylów \
+CSS, obrazków i odnośników.
+- Czarne linie (stroke) grubości 2, fill="none"; podpisy <text> wielkości 16 jako zwykły tekst i \
+znaki Unicode (α, β, √, °), bez LaTeX-a. Podpisy nie mogą nachodzić na linie ani wychodzić poza viewBox.
+- Policz współrzędne z danych zadania, tak by proporcje i kąty zgadzały się z treścią. Kąty proste \
+zaznacz symbolem.
+- Rysunek nie może zdradzać szukanej wartości ani rozwiązania.
+- Wszystkie dane muszą być też w treści zadania. Treść może mówić "na rysunku" tylko o Twoim rysunku.
+- Gdy rysunek nie jest potrzebny, zostaw pole puste."""
 
 
 class Zestaw(BaseModel):
@@ -134,15 +150,17 @@ def _zapytaj(instrukcja: str, tresc: list[dict], format_: type[BaseModel], effor
 
 
 def generuj_zadania(opis: str, liczba: int, poziom: str, pliki: list[tuple[str, bytes]],
-                    api_key: str) -> list[dict]:
+                    api_key: str, rysunki: bool = False) -> list[dict]:
     tresc = bloki_materialu(pliki)
     tresc.append({"type": "text", "text":
                   f"Materiał i wymagania nauczyciela:\n{opis}\n\n"
                   f"Poziom: {poziom}. Ułóż dokładnie {liczba} zadań."})
-    zadania = _zapytaj(INSTRUKCJA_ZADANIA, tresc, Zestaw, "high", api_key).zadania[:liczba]
+    instrukcja = INSTRUKCJA_ZADANIA + (INSTRUKCJA_RYSUNKI if rysunki else '\n- Pole "rysunek" zostaw puste.')
+    zadania = _zapytaj(instrukcja, tresc, Zestaw, "high", api_key).zadania[:liczba]
     if not zadania:
         raise BladSprawdzania("Model nie ułożył żadnego zadania. Doprecyzuj opis materiału.")
-    return [z.model_dump() | {"punkty": z.punkty if z.punkty > 0 else 1} for z in zadania]
+    return [z.model_dump() | {"punkty": z.punkty if z.punkty > 0 else 1,
+                              "rysunek": oczysc(z.rysunek) if rysunki else ""} for z in zadania]
 
 
 def ocen_odpowiedz(zadanie: dict, tekst: str, zdjecia: list[bytes], pokaz_rozwiazanie: bool,
@@ -151,6 +169,8 @@ def ocen_odpowiedz(zadanie: dict, tekst: str, zdjecia: list[bytes], pokaz_rozwia
               f"<zadanie>\n{zadanie['tresc']}\n</zadanie>\n"
               f"<wzorzec>\n{zadanie['odpowiedz_wzorcowa']}\n</wzorzec>\n"
               f"<kryteria>\n{zadanie['kryteria']}\n</kryteria>"}]
+    if zadanie.get("rysunek"):
+        tresc.append({"type": "text", "text": f"Rysunek pokazany uczniowi (SVG):\n{zadanie['rysunek']}"})
     if not pokaz_rozwiazanie:
         tresc.append({"type": "text", "text":
                       "W komentarzu NIE podawaj poprawnego wyniku ani pełnego rozwiązania."})
